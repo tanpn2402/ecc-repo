@@ -72,7 +72,7 @@ export function AddIssueModal({ opened, onClose }: AddIssueModalProps) {
           <TextInput
             data-autofocus
             label="Jira Issue"
-            placeholder="https://tx-tech.atlassian.net/browse/CORE-123"
+            placeholder="https://tx-tech.atlassian.net/jira/browse/CORE-123"
             {...register("input", {
               required: "Jira issue URL is required",
             })}

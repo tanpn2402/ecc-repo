@@ -18,7 +18,8 @@ export class JiraIssueInputError extends Error {
 
 /**
  * Accepts either a bare Jira issue key ("CORE-123", "REQ-456") or a full
- * issue URL ("https://tx-tech.atlassian.net/browse/CORE-123") and returns
+ * issue URL ("https://tx-tech.atlassian.net/jira/browse/CORE-123" or
+ * "https://tx-tech.atlassian.net/browse/CORE-123") and returns
  * the normalized, uppercased issue key. Throws JiraIssueInputError on
  * anything else (empty input, malformed URL, disallowed host, bad key
  * shape) — never guesses or silently drops part of the input.

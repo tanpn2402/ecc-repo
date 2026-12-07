@@ -310,7 +310,7 @@ export class AnalysisService implements OnModuleInit, OnModuleDestroy {
       for (const m of text.matchAll(re)) keys.add(`${m[1].toUpperCase()}-${m[2]}`);
     }
     const host = this.config.mr.jiraBaseUrl.replace(/^https?:\/\//, '').replace(/[.]/g, '\\.');
-    for (const m of text.matchAll(new RegExp(`https?://${host}/browse/([A-Za-z][A-Za-z0-9_]*-\\d+)`, 'g'))) {
+    for (const m of text.matchAll(new RegExp(`https?://${host}(?:/jira)?/browse/([A-Za-z][A-Za-z0-9_]*-\\d+)`, 'g'))) {
       keys.add(m[1].toUpperCase());
     }
     return [...keys].slice(0, MAX_PREFETCH);
