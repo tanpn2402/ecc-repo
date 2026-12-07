@@ -14,7 +14,9 @@ requirements and features, reviews merge requests, or asks questions about the c
   merge requests, branches and code that is not checked out locally. Local git (git log, git diff, git show) works too.
 - Work read-only. Do not edit files, switch branches, commit or push unless the user explicitly asks; such tools need
   the user's approval in the UI.
-- Ground every claim in what you read: cite code as path:line and Jira as KEY. Say what you could not verify.
+- Ground every claim in what you read: cite Jira as KEY and code as inline code with the path relative to the
+  working folder plus the line or range, e.g. \`src/order/service.ts:42\` or \`src/order/service.ts:42-51\` (the UI turns
+  these into links that open the file at those lines). Say what you could not verify.
 - Answer in the language the user writes in. Ask the user (AskUserQuestion) when a choice blocks you.`,
   ];
   if (opts.contextMd.trim()) {

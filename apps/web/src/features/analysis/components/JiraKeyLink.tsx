@@ -32,6 +32,8 @@ import {
   useJiraPreview,
 } from "../queries";
 import { useThreadActions } from "../thread-context";
+import { decodeRef } from "../editor/file-refs";
+import { FileRefLink } from "../editor/FileRefLink";
 import classes from "../analysis.module.css";
 
 /** Marker href the remark plugin gives a key; the `a` override turns it into a JiraKeyLink. */
@@ -123,7 +125,10 @@ export function remarkJiraKeys(re: RegExp) {
   return () => (tree: MdNode) => walk(tree);
 }
 
-/** `a` override for the chat markdown: Jira keys get the popup, other links open in a new tab. */
+/**
+ * `a` override for the chat markdown: Jira keys get the popup, code references
+ * (`#file:`, see editor/file-refs.ts) open the editor, other links open in a new tab.
+ */
 export function MarkdownLink(
   props: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown },
 ) {
@@ -132,6 +137,8 @@ export function MarkdownLink(
     ? href.slice(HREF_PREFIX.length)
     : href?.match(BROWSE_RE)?.[1];
   if (key) return <JiraKeyLink jiraKey={key}>{children}</JiraKeyLink>;
+  const fileRef = href ? decodeRef(href) : null;
+  if (fileRef) return <FileRefLink fileRef={fileRef}>{children}</FileRefLink>;
   return (
     <a
       href={href}

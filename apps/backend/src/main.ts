@@ -68,6 +68,10 @@ async function bootstrap() {
     },
   );
 
+  // The code editor (EPIC-002) saves whole files as JSON: allow up to the
+  // workspace-fs MAX_WRITE_BYTES (5 MB) plus JSON escaping.
+  app.useBodyParser('json', { limit: '12mb' });
+
   // Socket.IO on the shared HTTP server (default path /socket.io). Gateways:
   // RealtimeGateway (default namespace) and AnalysisGateway (/analysis).
   app.useWebSocketAdapter(new IoAdapter(app));

@@ -3,6 +3,7 @@ import {
   ConnectedSocket,
   MessageBody,
   OnGatewayConnection,
+  OnGatewayDisconnect,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -11,12 +12,16 @@ import type { Namespace, Socket } from 'socket.io';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/configuration';
 import type { AgentEvent, Attachment } from '../agent/agent-events';
+import { WorkspaceFsService } from '../workspace-fs/workspace-fs.service';
 import { AnalysisService, toHttpError } from './analysis.service';
 import { isLocalRequest } from './local-only';
 
 type Ack = { ok: true; [k: string]: unknown } | { ok: false; error: string; code: string };
 
 const room = (sid: string) => `thread:${sid}`;
+
+/** Agent tools that change files: their file is re-checked when the tool finishes. */
+const WRITE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 
 async function ack(fn: () => Promise<Record<string, unknown> | void>): Promise<Ack> {
   try {
@@ -35,17 +40,24 @@ async function ack(fn: () => Promise<Record<string, unknown> | void>): Promise<A
  * everyone so thread lists can show which threads are running.
  */
 @WebSocketGateway({ namespace: '/analysis' })
-export class AnalysisGateway implements OnModuleInit, OnGatewayConnection {
+export class AnalysisGateway implements OnModuleInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server!: Namespace;
+  /** toolId -> file of a running write tool (Edit, Write...). */
+  private readonly pendingWrites = new Map<string, string>();
 
   constructor(
     private readonly analysis: AnalysisService,
+    private readonly files: WorkspaceFsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   onModuleInit(): void {
+    this.files.setSink((ids, change) => {
+      for (const id of ids) this.server?.to(id).emit('fs:changed', change);
+    });
     this.analysis.agents.on('event', (sid: string, ev: AgentEvent) => {
       this.server?.to(room(sid)).emit('ai:event', { sid, ...ev });
+      this.trackWrites(ev);
       if (ev.type === 'user' || ev.type === 'done') {
         this.server?.emit('thread:status', { sid, running: ev.type === 'user' });
       }
@@ -57,6 +69,40 @@ export class AnalysisGateway implements OnModuleInit, OnGatewayConnection {
     if (!isLocalRequest(client.handshake.address, client.handshake.headers as Record<string, unknown>)) {
       client.disconnect(true);
     }
+  }
+
+  handleDisconnect(client: Socket): void {
+    this.files.hub.drop(client.id);
+  }
+
+  /** The editor shows agent edits right away instead of waiting for inotify. */
+  private trackWrites(ev: AgentEvent): void {
+    if (ev.type === 'tool_use' && WRITE_TOOLS.has(String(ev.name))) {
+      const input = (ev.input ?? {}) as { file_path?: unknown; notebook_path?: unknown };
+      const file = input.file_path ?? input.notebook_path;
+      if (typeof file === 'string' && file) this.pendingWrites.set(String(ev.toolId), file);
+    } else if (ev.type === 'tool_result') {
+      const file = this.pendingWrites.get(String(ev.toolUseId));
+      if (file) {
+        this.pendingWrites.delete(String(ev.toolUseId));
+        this.files.hub.poke(file);
+      }
+    }
+  }
+
+  /** Change events (`fs:changed`) for open files and expanded folders of the editor. */
+  @SubscribeMessage('fs:watch')
+  fsWatch(@ConnectedSocket() client: Socket, @MessageBody() body: { wsId: number; sid?: string; paths: string[] }) {
+    return ack(async () => ({
+      paths: this.files.watch(client.id, Number(body?.wsId), body?.sid ? String(body.sid) : null, Array.isArray(body?.paths) ? body.paths.map(String) : []),
+    }));
+  }
+
+  @SubscribeMessage('fs:unwatch')
+  fsUnwatch(@ConnectedSocket() client: Socket, @MessageBody() body: { paths: string[] }) {
+    return ack(async () => {
+      this.files.hub.unwatch(client.id, Array.isArray(body?.paths) ? body.paths.map(String) : []);
+    });
   }
 
   /** Joins the thread's room and returns the events after `after` (replay after a reconnect). */

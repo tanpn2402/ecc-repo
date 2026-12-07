@@ -30,9 +30,14 @@ async function call<T>(p: Promise<{ data: T }>): Promise<T> {
     return (await p).data;
   } catch (e) {
     const data = (
-      e as { response?: { data?: { message?: string; code?: string } } }
+      e as {
+        response?: { data?: { message?: string; error?: string; code?: string } };
+      }
     ).response?.data;
-    throw new AnalysisError(data?.message ?? (e as Error).message, data?.code);
+    throw new AnalysisError(
+      data?.message ?? data?.error ?? (e as Error).message,
+      data?.code,
+    );
   }
 }
 

@@ -45,17 +45,23 @@ import {
   useJiraKeyRegex,
 } from "./JiraKeyLink";
 import { CodeHeader } from "./CodeHeader";
+import { remarkFileRefs } from "../editor/file-refs";
 import { ApproveModeMenu } from "./ApproveModeMenu";
 import { dataParts, ToolFallback, toolsByName } from "./parts";
 
 const MD_COMPONENTS = { a: MarkdownLink, CodeHeader };
 
-/** Assistant markdown; Jira keys of the configured projects open a popup. */
+const FILE_REFS = remarkFileRefs();
+
+/** Assistant markdown; Jira keys open a popup, code references open the editor. */
 function MarkdownText() {
   const re = useJiraKeyRegex();
   // stable identity: the renderer re-parses when the plugin list changes
   const plugins = useMemo(
-    () => (re ? [remarkGfm, remarkJiraKeys(re)] : [remarkGfm]),
+    () =>
+      re
+        ? [remarkGfm, remarkJiraKeys(re), FILE_REFS]
+        : [remarkGfm, FILE_REFS],
     [re],
   );
   return (

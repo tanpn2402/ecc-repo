@@ -20,18 +20,24 @@ import { JiraCacheError, JiraCacheService } from '../jira-cache/jira-cache.servi
 import { analysisSystemPrompt } from './analysis-prompt';
 import { AnalysisRepository, type ThreadRow, type WorkspaceRow } from './analysis.repository';
 import { FsDirsService, FsError } from './fs-dirs.service';
+import { WsFsError } from '../workspace-fs/workspace-fs';
 
 const MAX_PREFETCH = 5;
 
-/** Maps domain errors to HTTP errors ({ message, code }). */
+/**
+ * Maps domain errors to HTTP errors. The body carries `error` (the global
+ * HttpExceptionFilter passes such bodies through unchanged) plus `message`,
+ * `code` and any extra fields (e.g. `currentHash` on a save conflict).
+ */
 export function toHttpError(err: unknown): HttpException {
+  const http = (message: string, code: string, status: number, extra: Record<string, unknown> = {}) =>
+    new HttpException({ error: message, message, code, ...extra }, status);
   if (err instanceof HttpException) return err;
-  if (err instanceof AgentError) return new HttpException({ message: err.message, code: err.code }, err.status);
-  if (err instanceof JiraCacheError) return new HttpException({ message: err.message, code: 'jira' }, err.status);
-  if (err instanceof FsError || err instanceof PromptError) {
-    return new HttpException({ message: err.message, code: 'bad_request' }, 400);
-  }
-  return new HttpException({ message: (err as Error)?.message ?? String(err), code: 'internal' }, 500);
+  if (err instanceof AgentError) return http(err.message, err.code, err.status);
+  if (err instanceof WsFsError) return http(err.message, err.code, err.status, err.extra);
+  if (err instanceof JiraCacheError) return http(err.message, 'jira', err.status);
+  if (err instanceof FsError || err instanceof PromptError) return http(err.message, 'bad_request', 400);
+  return http((err as Error)?.message ?? String(err), 'internal', 500);
 }
 
 /**
