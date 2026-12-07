@@ -27,6 +27,7 @@ export interface ParsedJiraUrl {
 
 /**
  * Parses a Jira issue URL of the form:
+ *   https://<host>/jira/browse/<PROJECT>-<number>
  *   https://<host>/browse/<PROJECT>-<number>
  *
  * `allowedHosts` is a Set of lowercase hostnames; only these are accepted.
@@ -59,7 +60,9 @@ export function parseJiraUrl(rawUrl: string, allowedHosts: Set<string>): ParsedJ
     );
   }
 
-  const match = url.pathname.match(/^\/browse\/([A-Za-z][A-Za-z0-9_]*-\d+)\/?$/);
+  const match = url.pathname.match(
+    /^(?:\/jira)?\/browse\/([A-Za-z][A-Za-z0-9_]*-\d+)\/?$/,
+  );
 
   if (!match) {
     throw new JiraUrlError(
