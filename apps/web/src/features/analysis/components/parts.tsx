@@ -1,12 +1,13 @@
 // Renderers for message parts: tool calls (by tool name) and data parts (permission, question,
 // jira, notice). To give a tool its own UI, add a component and list it in `toolsByName`;
 // for a new data part (a new event type in reduce.ts), add it to `dataParts`.
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import type {
   DataMessagePartProps,
   ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import {
+  ActionIcon,
   Alert,
   Anchor,
   Badge,
@@ -31,6 +32,8 @@ import {
   IconBrandGitlab,
   IconCheck,
   IconChevronRight,
+  IconCode,
+  IconFileDiff,
   IconFileSearch,
   IconFileText,
   IconFolderSearch,
@@ -50,6 +53,25 @@ import type { Part, ToolResult } from "../types";
 import classes from "../analysis.module.css";
 
 type R = ToolResult | undefined;
+
+const EditDiffModal = lazy(() => import("../editor/EditDiffModal"));
+
+/** Small icon button next to a tool row (open in editor, view diff). */
+function RowAction(props: { label: string; icon: ReactNode; onClick(): void }) {
+  return (
+    <Tooltip label={props.label} withArrow>
+      <ActionIcon
+        variant="subtle"
+        color="gray"
+        size="sm"
+        aria-label={props.label}
+        onClick={props.onClick}
+      >
+        {props.icon}
+      </ActionIcon>
+    </Tooltip>
+  );
+}
 
 function shortName(name: string): { server: string | null; tool: string } {
   const m = /^mcp__(.+?)__(.+)$/.exec(name);
@@ -98,6 +120,8 @@ function ToolRow(props: {
   result: R;
   isError?: boolean;
   children?: ReactNode;
+  /** Buttons after the row's toggle (outside it: no nested buttons). */
+  actions?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const body =
@@ -112,6 +136,7 @@ function ToolRow(props: {
       className={classes.toolRow}
       data-error={props.isError || undefined}
     >
+      <div className={classes.toolHeadRow}>
       <UnstyledButton
         className={classes.toolHead}
         onClick={() => setOpen((o) => !o)}
@@ -144,6 +169,12 @@ function ToolRow(props: {
           <StatusIcon result={props.result} isError={props.isError} />
         </Box>
       </UnstyledButton>
+      {props.actions && (
+        <Group gap={2} pr={6} wrap="nowrap" className={classes.noShrink}>
+          {props.actions}
+        </Group>
+      )}
+      </div>
       <Collapse expanded={open}>
         {body && <Box className={classes.toolBody}>{body}</Box>}
       </Collapse>
@@ -157,8 +188,11 @@ function FileTool({
   result,
   isError,
 }: ToolCallMessagePartProps) {
-  const { cwd } = useThreadActions();
+  const { cwd, openFile } = useThreadActions();
   const a = (args ?? {}) as Record<string, unknown>;
+  const offset = Number(a.offset) || undefined;
+  const limit = Number(a.limit) || undefined;
+  const canOpen = toolName === "Read" && typeof a.file_path === "string";
   const detail =
     toolName === "Read"
       ? relPath(a.file_path, cwd) + (a.offset ? `:${a.offset}` : "")
@@ -182,6 +216,21 @@ function FileTool({
       detail={detail}
       result={result as R}
       isError={isError}
+      actions={
+        canOpen && (
+          <RowAction
+            label="Open in editor"
+            icon={<IconCode size={14} />}
+            onClick={() =>
+              openFile({
+                path: String(a.file_path),
+                line: offset,
+                endLine: offset && limit ? offset + limit - 1 : undefined,
+              })
+            }
+          />
+        )
+      }
     />
   );
 }
@@ -273,7 +322,8 @@ function EccTool({
 }
 
 function ToolFallback(props: ToolCallMessagePartProps) {
-  const { cwd } = useThreadActions();
+  const { cwd, openFile } = useThreadActions();
+  const [diffOpen, setDiffOpen] = useState(false);
   const { server, tool } = shortName(props.toolName);
   if (server === "ecc") return <EccTool {...props} />;
   const a = (props.args ?? {}) as Record<string, unknown>;
@@ -285,6 +335,16 @@ function ToolFallback(props: ToolCallMessagePartProps) {
   const write = ["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(
     props.toolName,
   );
+  const file = typeof a.file_path === "string" ? a.file_path : null;
+  const edits: Array<{ old: string; new: string }> =
+    props.toolName === "Edit"
+      ? [{ old: String(a.old_string ?? ""), new: String(a.new_string ?? "") }]
+      : props.toolName === "MultiEdit" && Array.isArray(a.edits)
+        ? (a.edits as Array<Record<string, unknown>>).map((e) => ({
+            old: String(e.old_string ?? ""),
+            new: String(e.new_string ?? ""),
+          }))
+        : [];
   return (
     <ToolRow
       icon={
@@ -298,6 +358,34 @@ function ToolFallback(props: ToolCallMessagePartProps) {
       detail={detail}
       result={props.result as R}
       isError={props.isError}
+      actions={
+        file && (
+          <>
+            {edits.length > 0 && (
+              <RowAction
+                label="View diff"
+                icon={<IconFileDiff size={14} />}
+                onClick={() => setDiffOpen(true)}
+              />
+            )}
+            <RowAction
+              label="Open in editor"
+              icon={<IconCode size={14} />}
+              onClick={() =>
+                openFile({ path: file, find: edits[0]?.new || undefined })
+              }
+            />
+            {diffOpen && (
+              <Suspense fallback={null}>
+                <EditDiffModal
+                  diff={{ path: relPath(file, cwd), edits }}
+                  onClose={() => setDiffOpen(false)}
+                />
+              </Suspense>
+            )}
+          </>
+        )
+      }
     >
       <pre className={classes.pre}>{JSON.stringify(props.args, null, 1)}</pre>
       <ResultText result={props.result as R} />

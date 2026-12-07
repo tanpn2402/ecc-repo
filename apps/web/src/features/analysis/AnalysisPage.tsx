@@ -1,5 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useHotkeys } from "@mantine/hooks";
 import {
   Alert,
   Button,
@@ -12,7 +21,8 @@ import {
 } from "@mantine/core";
 import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { AnalysisThread, type PendingSend } from "./components/AnalysisThread";
-import { ContextPanel } from "./components/ContextPanel";
+import { ContextPanel, type PanelTab } from "./components/ContextPanel";
+import { editorBus, type OpenRequest } from "./editor/editor-bus";
 import { ConfirmDialog, RenameDialog } from "./components/dialogs";
 import { JiraDrawer } from "./components/JiraDrawer";
 import { ThreadSidebar } from "./components/ThreadSidebar";
@@ -30,6 +40,29 @@ import { lastApproveMode } from "./approve-mode";
 import classes from "./analysis.module.css";
 
 const LAST_WS = "ecc.analysis.workspace";
+const PANEL_TAB = "ecc.analysis.panelTab";
+const SIDE_COLLAPSED = "ecc.analysis.sidebarCollapsed";
+const CODE_WIDTH = "ecc.analysis.codeWidth";
+
+const EditorPane = lazy(() => import("./editor/EditorPane"));
+
+function readStored<T extends string | number>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    if (v === null) return fallback;
+    return (typeof fallback === "number" ? Number(v) || fallback : v) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored(key: string, v: string | number) {
+  try {
+    localStorage.setItem(key, String(v));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 function readLastWorkspace(): number | null {
   try {
@@ -63,6 +96,70 @@ export function AnalysisPage() {
   const [renaming, setRenaming] = useState<Thread | null>(null);
   const [deleting, setDeleting] = useState<Thread | null>(null);
 
+  // Right panel: Code (editor) | Info | Attachments. The editor chunk loads
+  // the first time the Code tab is shown and then stays mounted.
+  const [panelTab, setPanelTabState] = useState<PanelTab>(() => {
+    const v = readStored<string>(PANEL_TAB, "info");
+    return v === "code" || v === "attachments" ? v : "info";
+  });
+  const [editorLoaded, setEditorLoaded] = useState(panelTab === "code");
+  const [maximized, setMaximized] = useState(false);
+  const [sideCollapsed, setSideCollapsed] = useState(
+    () => readStored<string>(SIDE_COLLAPSED, "0") === "1",
+  );
+  const toggleSide = useCallback(
+    () =>
+      setSideCollapsed((c) => {
+        writeStored(SIDE_COLLAPSED, c ? "0" : "1");
+        return !c;
+      }),
+    [],
+  );
+  useHotkeys([["mod+B", toggleSide]]);
+  const [codeWidth, setCodeWidth] = useState(() =>
+    readStored<number>(CODE_WIDTH, 720),
+  );
+  const setPanelTab = useCallback((t: PanelTab) => {
+    setPanelTabState(t);
+    writeStored(PANEL_TAB, t);
+    if (t === "code") setEditorLoaded(true);
+    else setMaximized(false);
+  }, []);
+  const openFile = useCallback(
+    (req: OpenRequest) => {
+      setPanelTab("code");
+      editorBus.open(req);
+    },
+    [setPanelTab],
+  );
+  const startResize = useCallback(
+    (e: ReactPointerEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = codeWidth;
+      let w = startW;
+      const move = (ev: PointerEvent) => {
+        w = Math.round(
+          Math.min(
+            Math.max(380, startW + (startX - ev.clientX)),
+            window.innerWidth - 260 - 340,
+          ),
+        );
+        setCodeWidth(w);
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        document.body.style.cursor = "";
+        writeStored(CODE_WIDTH, w);
+      };
+      document.body.style.cursor = "col-resize";
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    },
+    [codeWidth],
+  );
+
   // Pick a workspace when none is in the URL: the last used one, else the first.
   useEffect(() => {
     if (wsLoading || workspace || !workspaces.length) return;
@@ -91,11 +188,13 @@ export function AnalysisPage() {
         ? {
             sid,
             cwd: thread?.cwd ?? "",
+            workspaceId: workspace?.id ?? null,
             answer: (rid, allow, extra) => ctl.answer(rid, allow, extra),
             openJira: setJiraKey,
+            openFile,
           }
         : null,
-    [sid, thread?.cwd, ctl],
+    [sid, thread?.cwd, workspace?.id, ctl, openFile],
   );
 
   const newThread = async () => {
@@ -115,7 +214,13 @@ export function AnalysisPage() {
   const notReady = status && (!status.login.ok || status.sdkError);
 
   return (
-    <div className={classes.page}>
+    <div
+      className={classes.page}
+      data-code={panelTab === "code" || undefined}
+      data-max={(panelTab === "code" && maximized) || undefined}
+      data-side-collapsed={sideCollapsed || undefined}
+      style={{ "--code-w": `${codeWidth}px` } as React.CSSProperties}
+    >
       <ThreadSidebar
         workspaces={workspaces}
         workspace={workspace}
@@ -132,6 +237,8 @@ export function AnalysisPage() {
         }
         onRenameThread={setRenaming}
         onDeleteThread={setDeleting}
+        collapsed={sideCollapsed}
+        onToggleCollapsed={toggleSide}
       />
 
       <div className={classes.center}>
@@ -224,6 +331,35 @@ export function AnalysisPage() {
       </div>
 
       <ContextPanel
+        tab={panelTab}
+        onTabChange={setPanelTab}
+        onResizeStart={startResize}
+        code={
+          editorLoaded && workspace ? (
+            <Suspense
+              fallback={
+                <Center h="100%">
+                  <Loader size="sm" />
+                </Center>
+              }
+            >
+              <EditorPane
+                key={workspace.id}
+                workspaceId={workspace.id}
+                sid={sid && thread ? sid : null}
+                cwd={thread?.cwd ?? workspace.path}
+                maximized={maximized}
+                onToggleMaximize={() => setMaximized((m) => !m)}
+              />
+            </Suspense>
+          ) : (
+            <Center h="100%">
+              <Text size="sm" c="dimmed">
+                Pick a workspace to browse its code.
+              </Text>
+            </Center>
+          )
+        }
         thread={sid ? thread : null}
         messages={ctl.messages}
         branch={ctl.branch}

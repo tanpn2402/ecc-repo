@@ -15,6 +15,7 @@ import {
 } from "@mantine/core";
 import {
   IconBrandGit,
+  IconCode,
   IconFolder,
   IconFolderPlus,
   IconShieldCheck,
@@ -56,10 +57,11 @@ function Section(props: {
   );
 }
 
-type PanelTab = "info" | "attachments";
+export type PanelTab = "code" | "info" | "attachments";
 
 /**
- * Right column, in two tabs. Info: folder, branch, model, extra folders, Jira
+ * Right column, in three tabs. Code: the editor (EPIC-002, passed in as `code`,
+ * kept mounted once shown so open files survive tab switches). Info: folder, branch, model, extra folders, Jira
  * issues of the thread, usage. Attachments: files and images sent in the thread.
  */
 export function ContextPanel(props: {
@@ -71,12 +73,18 @@ export function ContextPanel(props: {
   running: boolean;
   onOpenJira(key: string): void;
   onClearGrants(): Promise<void>;
+  tab: PanelTab;
+  onTabChange(tab: PanelTab): void;
+  /** The editor pane; rendered (and kept) once the Code tab was opened. */
+  code: React.ReactNode;
+  /** Drag handle on the left edge (Code tab: resizes the panel). */
+  onResizeStart?(e: React.PointerEvent): void;
 }) {
   const { thread } = props;
   const { data: status } = useAnalysisStatus();
   const { updateThread } = useAnalysisMutations();
   const [picking, setPicking] = useState(false);
-  const [tab, setTab] = useState<PanelTab>("info");
+  const { tab } = props;
   // Chips in the loaded messages, plus whether a turn runs: a new message with
   // attachments, or the end of its turn (the transcript then has it), refetches.
   const chipCount = useMemo(
@@ -89,23 +97,33 @@ export function ContextPanel(props: {
     tab === "attachments" || chipCount > 0,
   );
 
-  if (!thread) return <div className={classes.context} />;
   const setDirs = (addDirs: string[]) =>
-    updateThread.mutate({ sid: thread.sessionId, body: { addDirs } });
+    thread && updateThread.mutate({ sid: thread.sessionId, body: { addDirs } });
 
   return (
     <div className={classes.context}>
+      {tab === "code" && props.onResizeStart && (
+        <div
+          className={classes.resizer}
+          onPointerDown={props.onResizeStart}
+          aria-hidden
+        />
+      )}
       <Tabs
         value={tab}
-        onChange={(v) => setTab((v as PanelTab) ?? "info")}
+        onChange={(v) => props.onTabChange((v as PanelTab) ?? "info")}
         className={classes.contextTabs}
       >
         <Tabs.List grow>
-          <Tabs.Tab value="info">
+          <Tabs.Tab value="code" leftSection={<IconCode size={14} />}>
+            Code
+          </Tabs.Tab>
+          <Tabs.Tab value="info" disabled={!thread}>
             Info
           </Tabs.Tab>
           <Tabs.Tab
             value="attachments"
+            disabled={!thread}
             rightSection={
               attachments.data?.length ? (
                 <Badge size="xs" variant="light" circle>
@@ -118,6 +136,15 @@ export function ContextPanel(props: {
           </Tabs.Tab>
         </Tabs.List>
 
+        <div
+          className={classes.codePanel}
+          style={{ display: tab === "code" ? "flex" : "none" }}
+        >
+          {props.code}
+        </div>
+
+        {thread && (
+        <>
         <Tabs.Panel value="attachments" className={classes.contextTabPanel}>
           <ScrollArea style={{ flex: 1 }}>
             <AttachmentsTab
@@ -310,7 +337,10 @@ export function ContextPanel(props: {
             </Stack>
           </ScrollArea>
         </Tabs.Panel>
+        </>
+        )}
       </Tabs>
+      {thread && (
       <FolderPicker
         opened={picking}
         title="Add a folder Claude may read"
@@ -320,6 +350,7 @@ export function ContextPanel(props: {
           if (!thread.addDirs.includes(p)) setDirs([...thread.addDirs, p]);
         }}
       />
+      )}
     </div>
   );
 }

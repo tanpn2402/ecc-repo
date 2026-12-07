@@ -15,6 +15,8 @@ import {
 import {
   IconCheck,
   IconCopy,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconPencil,
   IconPlus,
   IconSettings,
@@ -177,11 +179,54 @@ export function ThreadSidebar(props: {
   onOpenThread(sid: string): void;
   onRenameThread(t: Thread): void;
   onDeleteThread(t: Thread): void;
+  collapsed: boolean;
+  onToggleCollapsed(): void;
 }) {
+  if (props.collapsed) {
+    return (
+      <div className={classes.sidebar}>
+        <div className={classes.sideRail}>
+          <Tooltip label="Show chats (Ctrl+B)" position="right" withArrow>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="lg"
+              onClick={props.onToggleCollapsed}
+              aria-label="Show chats"
+            >
+              <IconLayoutSidebarLeftExpand size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="New chat" position="right" withArrow>
+            <ActionIcon
+              size="lg"
+              disabled={!props.workspace}
+              loading={props.creating}
+              onClick={props.onNewThread}
+              aria-label="New chat"
+            >
+              <IconPlus size={18} />
+            </ActionIcon>
+          </Tooltip>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={classes.sidebar}>
       <Stack gap="xs" p="sm">
         <Group gap={6} wrap="nowrap">
+          <Tooltip label="Hide chats (Ctrl+B)" withArrow>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="md"
+              onClick={props.onToggleCollapsed}
+              aria-label="Hide chats"
+            >
+              <IconLayoutSidebarLeftCollapse size={18} />
+            </ActionIcon>
+          </Tooltip>
           <Select
             size="xs"
             placeholder="Workspace"

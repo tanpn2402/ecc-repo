@@ -88,6 +88,8 @@ export interface AnalysisConfig {
   fake: boolean;
   /** Serve /api/analysis, /api/fs and the /analysis socket to non-local clients. */
   allowRemote: boolean;
+  /** With allowRemote: also let non-local clients write/delete workspace files (EPIC-002). */
+  allowRemoteWrite: boolean;
   /** Jira project keys auto-fetched when they appear in a chat message. */
   jiraKeyPrefixes: string[];
 }
@@ -122,6 +124,7 @@ function parseAnalysisConfig(env: NodeJS.ProcessEnv): AnalysisConfig {
     idleMinutes: Math.max(1, Number(env.ANALYSIS_IDLE_MINUTES || 15)),
     fake: env.ANALYSIS_FAKE === '1',
     allowRemote: String(env.ANALYSIS_ALLOW_REMOTE ?? '').toLowerCase() === 'true',
+    allowRemoteWrite: String(env.WORKSPACE_FS_ALLOW_REMOTE_WRITE ?? '').toLowerCase() === 'true',
     jiraKeyPrefixes: parseList(
       env.ANALYSIS_JIRA_PREFIXES,
       [env.JIRA_PROJECT || 'CORE'],
