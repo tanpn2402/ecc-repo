@@ -30,7 +30,7 @@ export function MRDetailDrawer({ mr, opened, onClose }: MRDetailDrawerProps) {
   }
 
   const mrUrl = mr.gitlabUrl;
-  const jiraUrl = `${JIRA_BASE}/${mr.jiraKey}`;
+  const jiraUrl = mr.jiraKey ? `${JIRA_BASE}/${mr.jiraKey}` : null;
 
   return (
     <Drawer
@@ -38,28 +38,30 @@ export function MRDetailDrawer({ mr, opened, onClose }: MRDetailDrawerProps) {
       onClose={onClose}
       title={
         <Stack gap="xs">
-          <Text>JIRA details</Text>
+          <Text>{mr.jiraKey ? "JIRA details" : "Merge Request details"}</Text>
 
-          {mr.jiraTitle && (
+          {(mr.jiraTitle || mr.title) && (
             <Text fw={500} size="md">
-              {mr.jiraTitle}
+              {mr.jiraTitle || mr.title}
             </Text>
           )}
 
-          <Group gap="xs">
-            <Text size="sm" c="dimmed">
-              Jira:
-            </Text>
+          {mr.jiraKey && jiraUrl && (
+            <Group gap="xs">
+              <Text size="sm" c="dimmed">
+                Jira:
+              </Text>
 
-            <Anchor
-              href={jiraUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              size="sm"
-            >
-              {mr.jiraKey}
-            </Anchor>
-          </Group>
+              <Anchor
+                href={jiraUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                size="sm"
+              >
+                {mr.jiraKey}
+              </Anchor>
+            </Group>
+          )}
 
           <Group gap="xs">
             <Text size="sm" c="dimmed">
@@ -73,7 +75,7 @@ export function MRDetailDrawer({ mr, opened, onClose }: MRDetailDrawerProps) {
             >
               !{mr.gitlabMrIid}
             </Anchor>
-            <Text size="xs">({mr.author})</Text>
+            {mr.author && <Text size="xs">({mr.author})</Text>}
           </Group>
 
           <Group gap="xs">
@@ -82,8 +84,12 @@ export function MRDetailDrawer({ mr, opened, onClose }: MRDetailDrawerProps) {
             </Text>
 
             <Code>{mr.gitlabProject}</Code>
-            <IconChevronRight size={12} />
-            <Code>{mr.targetBranch}</Code>
+            {mr.targetBranch && (
+              <>
+                <IconChevronRight size={12} />
+                <Code>{mr.targetBranch}</Code>
+              </>
+            )}
           </Group>
 
           <Group gap="xs">

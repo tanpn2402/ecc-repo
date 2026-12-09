@@ -61,6 +61,7 @@ export interface AppConfig {
     users: { id: number; name: string }[];
     activityTypes: { key: string; label: string }[];
     assignedToManagerIds: number[];
+    currentUserId: number | null;
   };
   ops: {
     projects: { optId: string; valueId: string; name: string }[];
@@ -295,6 +296,21 @@ function parseOpsGroups(
     });
 }
 
+function parseOptionalPositiveInt(
+  raw: string | undefined,
+  envName: string,
+): number | null {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new Error(
+      `${envName} must be a positive integer, got "${trimmed}"`,
+    );
+  }
+  return n;
+}
+
 function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const botToken = env.TELEGRAM_BOT_TOKEN || '';
   const teamsWebhookUrl = env.TEAMS_WEBHOOK_URL || '';
@@ -395,6 +411,10 @@ function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           }
           return n;
         }),
+      currentUserId: parseOptionalPositiveInt(
+        env.GITLAB_CURRENT_USER_ID,
+        'GITLAB_CURRENT_USER_ID',
+      ),
     },
     ops: {
       projects: parseOpsGroups(env.OPS_PROJECTS),
@@ -411,5 +431,6 @@ export {
   parseReviewSkills,
   parseGitlabActivityUsers,
   parseGitlabActivityTypes,
+  parseOptionalPositiveInt,
   parseAnalysisConfig,
 };

@@ -27,9 +27,17 @@ export interface GitlabMrInfo {
   sourceBranch: string;
   targetBranch: string;
   createdAt: string | null;
+  updatedAt?: string | null;
+  webUrl?: string;
+  draft?: boolean;
   reviewers?: Array<{ id: number; name: string }>;
   assignees?: Array<{ id: number; name: string }>;
   state: string; // opened | merged | closed
+}
+
+export interface FetchOpenMrsForUserParams {
+  baseUrl: string;
+  userId: number;
 }
 
 export interface FetchUserEventsParams {
@@ -107,6 +115,9 @@ export class GitlabClient {
       sourceBranch: typeof body.source_branch === 'string' ? body.source_branch : '',
       targetBranch: typeof body.target_branch === 'string' ? body.target_branch : '',
       createdAt: typeof body.created_at === 'string' ? body.created_at : null,
+      updatedAt: typeof body.updated_at === 'string' ? body.updated_at : null,
+      webUrl: typeof body.web_url === 'string' ? body.web_url : undefined,
+      draft: Boolean(body.draft || body.work_in_progress),
       state: typeof body.state === 'string' ? body.state : 'opened',
       assignees,
       reviewers,
@@ -282,6 +293,65 @@ export class GitlabClient {
     }
 
     return events;
+  }
+
+  /**
+   * Fetches all open MRs across accessible GitLab projects where `userId` is
+   * either an assignee or a reviewer. Runs both queries in parallel and
+   * deduplicates by normalized web_url (or project_id:iid fallback).
+   * Returns `[]` immediately when no GITLAB_TOKEN is configured.
+   */
+  async fetchOpenMrsForUser({
+    baseUrl,
+    userId,
+  }: FetchOpenMrsForUserParams): Promise<GitlabMrInfo[]> {
+    if (!this.token) {
+      return [];
+    }
+
+    const normalizedBase = baseUrl.replace(/\/+$/, '');
+    const fetchRole = async (roleParam: 'assignee_id' | 'reviewer_id') => {
+      const url = new URL(`${normalizedBase}/api/v4/merge_requests`);
+      url.searchParams.set('state', 'opened');
+      url.searchParams.set('scope', 'all');
+      url.searchParams.set(roleParam, String(userId));
+      url.searchParams.set('per_page', '100');
+
+      const res = await fetch(url, {
+        headers: { 'PRIVATE-TOKEN': this.token },
+      });
+      if (!res.ok) {
+        throw new Error(
+          `GitLab API returned ${res.status} for user ${userId} open MRs (${roleParam})`,
+        );
+      }
+      const body: unknown = await res.json();
+      return Array.isArray(body) ? (body as Array<Record<string, unknown>>) : [];
+    };
+
+    const [assignedRaw, reviewerRaw] = await Promise.all([
+      fetchRole('assignee_id'),
+      fetchRole('reviewer_id'),
+    ]);
+
+    const seen = new Set<string>();
+    const results: GitlabMrInfo[] = [];
+
+    for (const raw of [...assignedRaw, ...reviewerRaw]) {
+      const mapped = this.mapMr(raw);
+      const projectIdPart =
+        typeof raw.project_id === 'number' || typeof raw.project_id === 'string'
+          ? String(raw.project_id)
+          : '';
+      const dedupKey = mapped.webUrl
+        ? mapped.webUrl.trim().replace(/\/+$/, '').toLowerCase()
+        : `${projectIdPart}:${mapped.iid}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+      results.push(mapped);
+    }
+
+    return results;
   }
 }
 

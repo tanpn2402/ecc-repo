@@ -40,27 +40,33 @@ export class MRService extends EventEmitter {
         >(),
       );
 
-      const gitlabMrs = (
-        await Promise.all(
-          Array.from(gitlabProjectAndUrlSet.entries()).map(
-            async ([gitlabProject, { gitlabUrl, gitlabMrIids }]) => {
-              return this.gitlabClient.fetchMrs({
-                gitlabUrl,
-                gitlabProject,
-                gitlabMrIids,
-              });
-            },
-          ),
-        )
-      ).flat();
+      const gitlabMrsByProject = await Promise.all(
+        Array.from(gitlabProjectAndUrlSet.entries()).map(
+          async ([gitlabProject, { gitlabUrl, gitlabMrIids }]) => {
+            const mrs = await this.gitlabClient.fetchMrs({
+              gitlabUrl,
+              gitlabProject,
+              gitlabMrIids,
+            });
+            return { gitlabProject, mrs };
+          },
+        ),
+      );
 
-      const gitlabMrMap = gitlabMrs.reduce((result, mr) => {
-        result.set(String(mr.iid), mr);
-        return result;
-      }, new Map<string, GitlabMrInfo>());
+      const gitlabMrs = gitlabMrsByProject.flatMap(({ mrs }) => mrs);
+
+      const gitlabMrMap = new Map<string, GitlabMrInfo>();
+      for (const { gitlabProject, mrs } of gitlabMrsByProject) {
+        const projectKey = gitlabProject.toLowerCase();
+        for (const mr of mrs) {
+          gitlabMrMap.set(`${projectKey}#${mr.iid}`, mr);
+        }
+      }
 
       const data = result.map((mr) => {
-        const gitlabMr = gitlabMrMap.get(String(mr.gitlabMrIid));
+        const gitlabMr = gitlabMrMap.get(
+          `${mr.gitlabProject.toLowerCase()}#${mr.gitlabMrIid}`,
+        );
 
         if (gitlabMr) {
           this.mrRepository.upsertMr({
@@ -76,10 +82,13 @@ export class MRService extends EventEmitter {
           return {
             ...mr,
             mrId: encodeMrId(mr.gitlabUrl),
+            title: gitlabMr.title || mr.title,
+            targetBranch: gitlabMr.targetBranch || null,
             status: gitlabMr.state,
             author: gitlabMr.authorName || 'Unknown',
             assignees: gitlabMr.assignees || [],
             reviewers: gitlabMr.reviewers || [],
+            updatedAt: gitlabMr.updatedAt ?? mr.updatedAt,
             assignedToManager:
               (gitlabMr.assignees || []).some((assignee) =>
                 this.config.gitlabActivities.assignedToManagerIds.includes(
@@ -97,6 +106,7 @@ export class MRService extends EventEmitter {
         return {
           ...mr,
           mrId: encodeMrId(mr.gitlabUrl),
+          targetBranch: null,
         };
       });
 
