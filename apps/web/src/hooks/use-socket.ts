@@ -74,6 +74,10 @@ export function useSocket() {
           ["merge-requests"],
           onMRStarted(payload),
         );
+
+        queryClient.invalidateQueries({
+          queryKey: ["dashboard", "summary"],
+        });
       },
     );
 
@@ -93,6 +97,10 @@ export function useSocket() {
         ["merge-requests"],
         onMRCompleted(payload),
       );
+
+      queryClient.invalidateQueries({
+        queryKey: ["dashboard", "summary"],
+      });
 
       queryClient.setQueryData<MrReviews>(
         ["merge-request-reviews", payload.mrId],
@@ -184,6 +192,10 @@ export function useSocket() {
         );
 
         return updatedIssue;
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: ["dashboard", "summary"],
       });
     });
 

@@ -18,6 +18,7 @@ import { OpsModule } from './ops/ops.module';
 import { TeamsModule } from './teams/teams.module';
 import { MrModule } from './mr/mr.module';
 import { AnalysisModule } from './analysis/analysis.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 /**
  * Root module. Built via forRoot(config) rather than a static @Module
@@ -41,6 +42,7 @@ export class AppModule {
       OpsModule,
       TeamsModule,
       AnalysisModule,
+      DashboardModule,
       GlobalModule,
     ];
     if (config.telegram.enabled) {

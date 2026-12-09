@@ -221,3 +221,91 @@ export interface OpsImportActivity extends GitlabActivity {
   opsProjectValueId: string | null;
   opsProjectOptId: string | null;
 }
+
+// === Dashboard page ===
+
+export type MyMrRole = "both" | "assignee" | "reviewer" | null;
+
+export interface DashboardUnmergedMr extends MergeRequest {
+  assignees: Array<{ id: number; name: string }>;
+  reviewers: Array<{ id: number; name: string }>;
+  assignedToMe: boolean;
+  myRole: MyMrRole;
+  source: "tracked" | "gitlab_live";
+  updatedAt: string | null;
+}
+
+export interface DashboardRecentIssue {
+  key: string;
+  summary: string;
+  status: string;
+  group: string;
+  groupName: string;
+  assignee: string;
+  reviewedPassByAI: boolean;
+  updated: string;
+}
+
+export interface DashboardRecentReview {
+  id: number;
+  mrId: string;
+  gitlabUrl: string;
+  gitlabProject: string | null;
+  gitlabMrIid: number | null;
+  jiraKey: string | null;
+  status: string;
+  verdict: string | null;
+  execBy: string;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface DashboardRecentThread {
+  sessionId: string;
+  workspaceId: number;
+  workspaceName: string;
+  title: string;
+  model: string;
+  turns: number;
+  costUsd: number;
+  updatedAt: string;
+}
+
+export interface DashboardSummary {
+  generatedAt: string;
+  currentUserId: number | null;
+  warnings: string[];
+  jira: {
+    total: number;
+    reviewedPassByAI: number;
+    byStatus: Array<{ status: string; count: number }>;
+    byGroup: Array<{ groupId: string; groupName: string; count: number }>;
+    recentIssues: DashboardRecentIssue[];
+  };
+  mergeRequests: {
+    counts: {
+      totalTracked: number;
+      open: number;
+      assignedToMe: number;
+      merged: number;
+      closed: number;
+    };
+    reviewVerdicts: {
+      approved: number;
+      requestChanges: number;
+      comment: number;
+      running: number;
+      failed: number;
+      unreviewed: number;
+    };
+    unmerged: DashboardUnmergedMr[];
+    recentReviews: DashboardRecentReview[];
+  };
+  analysis: {
+    workspaceCount: number;
+    threadCount: number;
+    totalTurns: number;
+    totalCostUsd: number;
+    recentThreads: DashboardRecentThread[];
+  };
+}
